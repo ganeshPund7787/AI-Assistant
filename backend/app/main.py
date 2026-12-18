@@ -1,8 +1,23 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
 from app.routers.documents import router as documents_router
+from app.services.document_repository import add_document, init_db
+from app.services.document_storage import scan_uploads
 
-app = FastAPI(title="AI Knowledge Assistant API")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    init_db()
+    # Imports uploads made before SQLite; existing records are left unchanged.
+    for record in scan_uploads():
+        add_document(**record)
+    yield
+
+
+app = FastAPI(title="AI Knowledge Assistant API", lifespan=lifespan)
 
 app.include_router(documents_router)
 

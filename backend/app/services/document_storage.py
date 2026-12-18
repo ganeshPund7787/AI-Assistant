@@ -1,5 +1,6 @@
 import json
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import HTTPException, UploadFile, status
@@ -53,20 +54,16 @@ def save_document(file: UploadFile) -> dict:
 
     document_id = str(uuid.uuid4())
     destination = UPLOAD_DIR / f"{document_id}{extension}"
-    metadata_path = UPLOAD_DIR / f"{document_id}.json"
-    created: list[Path] = []
+    created = False
     try:
         UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-        # "x" modes fail if the file exists, so nothing is ever overwritten.
+        # "xb" fails if the file exists, so nothing is ever overwritten.
         with destination.open("xb") as output:
-            created.append(destination)
+            created = True
             output.write(data)
-        with metadata_path.open("x", encoding="utf-8") as output:
-            created.append(metadata_path)
-            json.dump({"filename": original_name}, output)
     except OSError:
-        for path in created:
-            path.unlink(missing_ok=True)
+        if created:
+            destination.unlink(missing_ok=True)
         raise HTTPException(
             status.HTTP_500_INTERNAL_SERVER_ERROR,
             "Could not save the file.",
@@ -80,24 +77,50 @@ def save_document(file: UploadFile) -> dict:
     }
 
 
-def find_document(document_id: uuid.UUID) -> tuple[Path, str]:
-    """Return the stored file path and the original filename."""
-    matches = [
-        path
-        for path in UPLOAD_DIR.glob(f"{document_id}.*")
-        if path.suffix != ".json" and path.is_file()
-    ]
-    if not matches:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Document not found.")
+def get_file_path(stored_filename: str) -> Path:
+    return UPLOAD_DIR / stored_filename
 
-    path = matches[0]
-    try:
-        metadata = json.loads(
-            (UPLOAD_DIR / f"{document_id}.json").read_text(encoding="utf-8")
+
+def remove_files(stored_filename: str) -> None:
+    """Delete the document and any JSON metadata file from the earlier version."""
+    path = get_file_path(stored_filename)
+    path.unlink(missing_ok=True)
+    path.with_suffix(".json").unlink(missing_ok=True)
+
+
+def scan_uploads() -> list[dict]:
+    """Describe files on disk, to import uploads made before SQLite."""
+    records = []
+    for path in UPLOAD_DIR.glob("*"):
+        if path.suffix not in ALLOWED_EXTENSIONS or not path.is_file():
+            continue
+        try:
+            document_id = str(uuid.UUID(path.stem))
+        except ValueError:
+            continue
+
+        info = path.stat()
+        if info.st_size == 0:
+            continue
+
+        try:
+            metadata = json.loads(
+                path.with_suffix(".json").read_text(encoding="utf-8")
+            )
+            original_name = str(metadata["filename"])
+        except (OSError, ValueError, KeyError, TypeError):
+            original_name = path.name
+
+        records.append(
+            {
+                "document_id": document_id,
+                "original_filename": original_name,
+                "stored_filename": path.name,
+                "file_type": path.suffix[1:],
+                "file_size": info.st_size,
+                "uploaded_at": datetime.fromtimestamp(
+                    info.st_mtime, timezone.utc
+                ).isoformat(),
+            }
         )
-        filename = metadata["filename"]
-    except (OSError, ValueError, KeyError):
-        # Files uploaded before metadata was saved fall back to the stored name.
-        filename = path.name
-
-    return path, filename
+    return records
