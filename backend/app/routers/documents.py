@@ -5,6 +5,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile, status
 from pydantic import BaseModel
 
 from app.services import document_repository as repository
+from app.services.document_chunking import CHUNK_OVERLAP, CHUNK_SIZE, split_document
 from app.services.document_extraction import extract_document
 from app.services.document_storage import get_file_path, remove_files, save_document
 
@@ -31,6 +32,22 @@ class ExtractResponse(BaseModel):
     extracted_text: str
     character_count: int
     message: str
+
+
+class ChunkItem(BaseModel):
+    chunk_index: int
+    chunk_text: str
+    character_count: int
+
+
+class ChunkResponse(BaseModel):
+    success: bool
+    document_id: str
+    filename: str
+    total_chunks: int
+    chunk_size: int
+    chunk_overlap: int
+    chunks: list[ChunkItem]
 
 
 class DocumentMetadata(BaseModel):
@@ -148,4 +165,32 @@ def extract_text(document_id: UUID):
         extracted_text=text,
         character_count=len(text),
         message="Text extracted successfully.",
+    )
+
+
+@router.post("/{document_id}/chunks", response_model=ChunkResponse)
+def chunk_document(document_id: UUID):
+    document = _get_or_404(document_id)
+    path = get_file_path(document["stored_filename"])
+    if not path.is_file():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Document file not found.")
+
+    # Reuses the existing extraction service. Status is not changed here.
+    text, _ = extract_document(path)
+    chunks = split_document(text, str(document_id), document["original_filename"])
+    return ChunkResponse(
+        success=True,
+        document_id=str(document_id),
+        filename=document["original_filename"],
+        total_chunks=len(chunks),
+        chunk_size=CHUNK_SIZE,
+        chunk_overlap=CHUNK_OVERLAP,
+        chunks=[
+            ChunkItem(
+                chunk_index=chunk.metadata["chunk_index"],
+                chunk_text=chunk.page_content,
+                character_count=chunk.metadata["character_count"],
+            )
+            for chunk in chunks
+        ],
     )
