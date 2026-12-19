@@ -8,6 +8,7 @@ from app.services import document_repository as repository
 from app.services.document_chunking import CHUNK_OVERLAP, CHUNK_SIZE, split_document
 from app.services.document_extraction import extract_document
 from app.services.document_storage import get_file_path, remove_files, save_document
+from app.services.embedding_service import EMBEDDING_MODEL, embed_chunks
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +49,23 @@ class ChunkResponse(BaseModel):
     chunk_size: int
     chunk_overlap: int
     chunks: list[ChunkItem]
+
+
+class EmbeddingPreview(BaseModel):
+    chunk_index: int
+    chunk_text_preview: str
+    vector_preview: list[float]
+
+
+class EmbeddingResponse(BaseModel):
+    success: bool
+    document_id: str
+    filename: str
+    total_chunks: int
+    total_embeddings: int
+    embedding_model: str
+    embedding_dimensions: int
+    embeddings_preview: list[EmbeddingPreview]
 
 
 class DocumentMetadata(BaseModel):
@@ -168,16 +186,22 @@ def extract_text(document_id: UUID):
     )
 
 
-@router.post("/{document_id}/chunks", response_model=ChunkResponse)
-def chunk_document(document_id: UUID):
+def _load_chunks(document_id: UUID) -> tuple[dict, list]:
+    """Find the document, extract its text and split it into chunks."""
     document = _get_or_404(document_id)
     path = get_file_path(document["stored_filename"])
     if not path.is_file():
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Document file not found.")
 
-    # Reuses the existing extraction service. Status is not changed here.
+    # Status is not changed here.
     text, _ = extract_document(path)
     chunks = split_document(text, str(document_id), document["original_filename"])
+    return document, chunks
+
+
+@router.post("/{document_id}/chunks", response_model=ChunkResponse)
+def chunk_document(document_id: UUID):
+    document, chunks = _load_chunks(document_id)
     return ChunkResponse(
         success=True,
         document_id=str(document_id),
@@ -192,5 +216,29 @@ def chunk_document(document_id: UUID):
                 character_count=chunk.metadata["character_count"],
             )
             for chunk in chunks
+        ],
+    )
+
+
+@router.post("/{document_id}/embeddings", response_model=EmbeddingResponse)
+def embed_document(document_id: UUID):
+    document, chunks = _load_chunks(document_id)
+    embedded = embed_chunks(chunks)
+    return EmbeddingResponse(
+        success=True,
+        document_id=str(document_id),
+        filename=document["original_filename"],
+        total_chunks=len(chunks),
+        total_embeddings=len(embedded),
+        embedding_model=EMBEDDING_MODEL,
+        embedding_dimensions=len(embedded[0].embedding),
+        # Only the first 3 chunks and 5 values of each vector are returned.
+        embeddings_preview=[
+            EmbeddingPreview(
+                chunk_index=item.chunk_index,
+                chunk_text_preview=item.chunk_text[:80],
+                vector_preview=item.embedding[:5],
+            )
+            for item in embedded[:3]
         ],
     )
