@@ -9,6 +9,11 @@ from app.services.document_chunking import CHUNK_OVERLAP, CHUNK_SIZE, split_docu
 from app.services.document_extraction import extract_document
 from app.services.document_storage import get_file_path, remove_files, save_document
 from app.services.embedding_service import EMBEDDING_MODEL, embed_chunks
+from app.services.vector_store_service import (
+    COLLECTION_NAME,
+    delete_document_vectors,
+    store_embeddings,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -51,21 +56,17 @@ class ChunkResponse(BaseModel):
     chunks: list[ChunkItem]
 
 
-class EmbeddingPreview(BaseModel):
-    chunk_index: int
-    chunk_text_preview: str
-    vector_preview: list[float]
-
-
 class EmbeddingResponse(BaseModel):
     success: bool
     document_id: str
     filename: str
     total_chunks: int
     total_embeddings: int
+    stored_vectors: int
+    collection_name: str
     embedding_model: str
     embedding_dimensions: int
-    embeddings_preview: list[EmbeddingPreview]
+    message: str
 
 
 class DocumentMetadata(BaseModel):
@@ -141,7 +142,9 @@ def get_document(document_id: UUID):
 @router.delete("/{document_id}", response_model=DeleteResponse)
 def delete_document(document_id: UUID):
     document = _get_or_404(document_id)
-    # File first: if it fails, the record stays and the delete can be retried.
+    # Vectors first, then the file, then the record. If a step fails, the record
+    # stays, so the delete can be retried safely.
+    delete_document_vectors(str(document_id))
     try:
         remove_files(document["stored_filename"])
     except OSError:
@@ -224,21 +227,16 @@ def chunk_document(document_id: UUID):
 def embed_document(document_id: UUID):
     document, chunks = _load_chunks(document_id)
     embedded = embed_chunks(chunks)
+    stored = store_embeddings(str(document_id), embedded)
     return EmbeddingResponse(
         success=True,
         document_id=str(document_id),
         filename=document["original_filename"],
         total_chunks=len(chunks),
         total_embeddings=len(embedded),
+        stored_vectors=stored,
+        collection_name=COLLECTION_NAME,
         embedding_model=EMBEDDING_MODEL,
         embedding_dimensions=len(embedded[0].embedding),
-        # Only the first 3 chunks and 5 values of each vector are returned.
-        embeddings_preview=[
-            EmbeddingPreview(
-                chunk_index=item.chunk_index,
-                chunk_text_preview=item.chunk_text[:80],
-                vector_preview=item.embedding[:5],
-            )
-            for item in embedded[:3]
-        ],
+        message="Embeddings generated and stored successfully.",
     )
