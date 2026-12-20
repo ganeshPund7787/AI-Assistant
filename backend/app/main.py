@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.routers.ask import router as ask_router
+from app.routers.chat import router as chat_router
 from app.routers.documents import router as documents_router
 from app.routers.search import router as search_router
 from app.services.document_repository import add_document, init_db
@@ -24,6 +25,7 @@ app = FastAPI(title="AI Knowledge Assistant API", lifespan=lifespan)
 app.include_router(documents_router)
 app.include_router(search_router)
 app.include_router(ask_router)
+app.include_router(chat_router)
 
 
 @app.get("/")

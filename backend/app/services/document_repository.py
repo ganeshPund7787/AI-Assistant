@@ -23,13 +23,32 @@ CREATE TABLE IF NOT EXISTS documents (
 )
 """
 
+CHAT_SCHEMA = """
+CREATE TABLE IF NOT EXISTS chat_sessions (
+    session_id TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS chat_messages (
+    message_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id TEXT NOT NULL
+        REFERENCES chat_sessions(session_id) ON DELETE CASCADE,
+    role       TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+    content    TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_chat_messages_session
+    ON chat_messages (session_id, message_id);
+"""
+
 
 @contextmanager
-def _connect() -> Iterator[sqlite3.Connection]:
+def get_connection() -> Iterator[sqlite3.Connection]:
     """Open a connection, commit on success, roll back on error, then close."""
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(DB_PATH)
     connection.row_factory = sqlite3.Row
+    # SQLite ignores foreign keys unless this is switched on for each connection.
+    connection.execute("PRAGMA foreign_keys = ON")
     try:
         with connection:
             yield connection
@@ -38,8 +57,9 @@ def _connect() -> Iterator[sqlite3.Connection]:
 
 
 def init_db() -> None:
-    with _connect() as connection:
+    with get_connection() as connection:
         connection.execute(SCHEMA)
+        connection.executescript(CHAT_SCHEMA)
 
 
 def add_document(
@@ -51,7 +71,7 @@ def add_document(
     uploaded_at: str | None = None,
 ) -> None:
     """Insert a document. An ID that already exists is left unchanged."""
-    with _connect() as connection:
+    with get_connection() as connection:
         connection.execute(
             """
             INSERT INTO documents (document_id, original_filename,
@@ -71,7 +91,7 @@ def add_document(
 
 
 def list_documents() -> list[dict]:
-    with _connect() as connection:
+    with get_connection() as connection:
         rows = connection.execute(
             "SELECT * FROM documents ORDER BY uploaded_at DESC"
         ).fetchall()
@@ -79,7 +99,7 @@ def list_documents() -> list[dict]:
 
 
 def get_document(document_id: str) -> dict | None:
-    with _connect() as connection:
+    with get_connection() as connection:
         row = connection.execute(
             "SELECT * FROM documents WHERE document_id = ?", (document_id,)
         ).fetchone()
@@ -89,7 +109,7 @@ def get_document(document_id: str) -> dict | None:
 def set_status(document_id: str, processing_status: str) -> None:
     # A status update must never hide the extraction result or its error.
     try:
-        with _connect() as connection:
+        with get_connection() as connection:
             connection.execute(
                 "UPDATE documents SET processing_status = ? WHERE document_id = ?",
                 (processing_status, document_id),
@@ -99,7 +119,7 @@ def set_status(document_id: str, processing_status: str) -> None:
 
 
 def delete_document(document_id: str) -> None:
-    with _connect() as connection:
+    with get_connection() as connection:
         connection.execute(
             "DELETE FROM documents WHERE document_id = ?", (document_id,)
         )
