@@ -104,3 +104,61 @@ def delete_document_vectors(document_id: str) -> None:
             status.HTTP_500_INTERNAL_SERVER_ERROR,
             "Could not delete the document vectors.",
         ) from None
+
+
+def _distance_space(collection) -> str | None:
+    try:
+        return collection.configuration_json["hnsw"]["space"]
+    except Exception:
+        return None
+
+
+def search_vectors(query_embedding: list[float], top_k: int) -> list[dict]:
+    """Return the closest chunks, best match first. Empty if nothing is stored."""
+    try:
+        collection = _collection()
+        total = collection.count()
+        if total == 0:
+            return []
+        result = collection.query(
+            query_embeddings=[query_embedding],
+            n_results=min(top_k, total),
+            include=["documents", "metadatas", "distances"],
+        )
+        space = _distance_space(collection)
+    except InvalidArgumentError as error:
+        logger.exception("Chroma rejected the search")
+        if "dimension" in str(error).lower():
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "Query embedding dimensions do not match the stored vectors. "
+                "Re-embed all documents after changing the embedding settings.",
+            ) from None
+        raise HTTPException(
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+            "Could not search the document vectors.",
+        ) from None
+    except Exception:
+        logger.exception("Vector search failed")
+        raise HTTPException(
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+            "Could not search the document vectors.",
+        ) from None
+
+    rows = []
+    for text, metadata, distance in zip(
+        result["documents"][0], result["metadatas"][0], result["distances"][0]
+    ):
+        rows.append(
+            {
+                "chunk_text": text,
+                "document_id": metadata.get("document_id", ""),
+                "source_filename": metadata.get("source_filename", ""),
+                "chunk_index": metadata.get("chunk_index", 0),
+                "distance": distance,
+                # Cosine distance = 1 - cosine similarity, so the conversion is exact.
+                # For any other distance metric no reliable score is derived.
+                "similarity_score": round(1 - distance, 4) if space == "cosine" else None,
+            }
+        )
+    return rows

@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.routers.documents import router as documents_router
+from app.routers.search import router as search_router
 from app.services.document_repository import add_document, init_db
 from app.services.document_storage import scan_uploads
 
@@ -20,6 +21,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="AI Knowledge Assistant API", lifespan=lifespan)
 
 app.include_router(documents_router)
+app.include_router(search_router)
 
 
 @app.get("/")

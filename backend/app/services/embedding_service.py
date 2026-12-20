@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "gemini-embedding-001")
 EMBEDDING_DIMENSIONS = int(os.getenv("EMBEDDING_DIMENSIONS") or 0) or None
 TASK_TYPE = "RETRIEVAL_DOCUMENT"
+QUERY_TASK_TYPE = "RETRIEVAL_QUERY"
 BATCH_SIZE = 50  # The Gemini API accepts at most 100 texts per request.
 MAX_CHUNKS = int(os.getenv("EMBEDDING_MAX_CHUNKS") or 500)
 
@@ -126,3 +127,23 @@ def embed_chunks(chunks: list[Document]) -> list[EmbeddedChunk]:
         )
         for chunk, vector in zip(chunks, vectors)
     ]
+
+
+def embed_query(text: str) -> list[float]:
+    """Embed one search question with the same model as the documents."""
+    client = _get_client()
+    try:
+        # The task type is passed explicitly: the shared client is configured for
+        # RETRIEVAL_DOCUMENT, and embed_query() would otherwise reuse that setting.
+        vector = client.embed_query(text, task_type=QUERY_TASK_TYPE)
+    except Exception as error:
+        logger.exception("Gemini query embedding failed")
+        raise _to_http_error(error) from None
+
+    if not vector or (EMBEDDING_DIMENSIONS and len(vector) != EMBEDDING_DIMENSIONS):
+        logger.error("Bad query embedding: %d dimensions", len(vector or []))
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY,
+            "The embedding service returned unexpected results.",
+        )
+    return vector
