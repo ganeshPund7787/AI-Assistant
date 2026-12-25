@@ -40,6 +40,24 @@ def create_session() -> str:
     return session_id
 
 
+def list_sessions() -> list[dict]:
+    """All sessions, newest first. The title is the first question asked."""
+    with _db() as connection:
+        rows = connection.execute(
+            """
+            SELECT s.session_id, s.created_at,
+                (SELECT COUNT(*) FROM chat_messages m
+                 WHERE m.session_id = s.session_id) AS message_count,
+                (SELECT content FROM chat_messages m
+                 WHERE m.session_id = s.session_id AND m.role = 'user'
+                 ORDER BY m.message_id LIMIT 1) AS first_question
+            FROM chat_sessions s
+            ORDER BY s.created_at DESC
+            """
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
 def session_exists(session_id: str) -> bool:
     with _db() as connection:
         row = connection.execute(

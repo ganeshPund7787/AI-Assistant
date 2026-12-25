@@ -16,6 +16,19 @@ class CreateSessionResponse(BaseModel):
     message: str
 
 
+class SessionSummary(BaseModel):
+    session_id: str
+    title: str
+    created_at: str
+    message_count: int
+
+
+class SessionListResponse(BaseModel):
+    success: bool
+    total: int
+    sessions: list[SessionSummary]
+
+
 class MessageRequest(BaseModel):
     question: str = Field(max_length=2000)
     top_k: int = Field(default=DEFAULT_TOP_K, ge=1, le=MAX_TOP_K)
@@ -76,6 +89,20 @@ def create_session():
         session_id=chat_repository.create_session(),
         message="Chat session created.",
     )
+
+
+@router.get("/sessions", response_model=SessionListResponse)
+def list_sessions():
+    sessions = [
+        SessionSummary(
+            session_id=row["session_id"],
+            title=(row["first_question"] or "New chat")[:60],
+            created_at=row["created_at"],
+            message_count=row["message_count"],
+        )
+        for row in chat_repository.list_sessions()
+    ]
+    return SessionListResponse(success=True, total=len(sessions), sessions=sessions)
 
 
 @router.post("/sessions/{session_id}/messages", response_model=MessageResponse)

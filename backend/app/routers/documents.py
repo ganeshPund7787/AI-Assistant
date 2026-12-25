@@ -225,9 +225,16 @@ def chunk_document(document_id: UUID):
 
 @router.post("/{document_id}/embeddings", response_model=EmbeddingResponse)
 def embed_document(document_id: UUID):
-    document, chunks = _load_chunks(document_id)
-    embedded = embed_chunks(chunks)
-    stored = store_embeddings(str(document_id), embedded)
+    try:
+        document, chunks = _load_chunks(document_id)
+        embedded = embed_chunks(chunks)
+        stored = store_embeddings(str(document_id), embedded)
+    except Exception:
+        # Does nothing if the document does not exist.
+        repository.set_status(str(document_id), "failed")
+        raise
+
+    repository.set_status(str(document_id), "processed")
     return EmbeddingResponse(
         success=True,
         document_id=str(document_id),

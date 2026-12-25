@@ -1,0 +1,44 @@
+{
+  "_help": [
+    "Replace the REPLACE_ME cases with questions about YOUR uploaded documents.",
+    "Cases that still contain REPLACE_ME are skipped.",
+    "relevant_passages: short phrases copied word for word from your document (one sentence or less, from one place, not across a page break). A retrieved chunk counts as relevant if it contains one of them.",
+    "source_filename: the file name exactly as shown in the Documents page. Optional, but it stops a different file with the same phrase from counting.",
+    "answerable: false means the documents do NOT contain the answer. The system should say so."
+  ],
+  "cases": [
+    {
+      "id": "fact-1",
+      "question": "What is the difference between a feature and a label in machine learning?",
+      "answerable": true,
+      "expected_answer": "A feature is an input variable used by the model, while a label or target is the correct outcome the model is expected to predict.",
+      "source_filename": "ai_ml_detailed_summary_for_ai_assistant.txt",
+      "relevant_passages": [
+        "Feature: An input variable used by the model, such as transaction amount or location.",
+        "Label/target: The correct outcome the model is expected to predict, such as \"fraud\" or \"not fraud.\""
+      ],
+      "expected_keywords": ["input variable", "correct outcome", "predict"]
+    },
+    {
+      "id": "multi-1",
+      "question": "How does a RAG system prepare documents for retrieval and then use the retrieved information to generate an answer?",
+      "answerable": true,
+      "expected_answer": "A RAG system loads source documents, extracts text and metadata, splits documents into chunks, generates embeddings, and stores them in a vector store or searchable index. When a question arrives, it retrieves relevant chunks, optionally reranks or filters them, adds the selected context to the prompt, and generates an answer grounded in that context.",
+      "source_filename": "ai_ml_detailed_summary_for_ai_assistant.txt",
+      "relevant_passages": [
+        "Load source documents.",
+        "Split documents into chunks.",
+        "Generate an embedding for each chunk.",
+        "Retrieve relevant chunks.",
+        "Add selected context to the prompt.",
+        "Generate an answer grounded in the supplied context."
+      ]
+    },
+    {
+      "id": "missing-1",
+      "question": "What is the boiling point of tungsten on the planet Neptune's moon Triton?",
+      "answerable": false,
+      "expected_answer": "The documents do not contain this information."
+    }
+  ]
+}

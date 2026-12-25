@@ -1,7 +1,10 @@
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+from dotenv import load_dotenv
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.routers.ask import router as ask_router
 from app.routers.chat import router as chat_router
@@ -9,6 +12,18 @@ from app.routers.documents import router as documents_router
 from app.routers.search import router as search_router
 from app.services.document_repository import add_document, init_db
 from app.services.document_storage import scan_uploads
+
+load_dotenv()
+
+# Browser origins allowed to call the API. Set CORS_ORIGINS in .env (comma separated)
+# to change them, for example when the frontend runs on another port.
+CORS_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv(
+    "CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
+    ).split(",")
+    if origin.strip()
+]
 
 
 @asynccontextmanager
@@ -21,6 +36,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="AI Knowledge Assistant API", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=CORS_ORIGINS,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 app.include_router(documents_router)
 app.include_router(search_router)
