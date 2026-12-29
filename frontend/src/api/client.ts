@@ -113,10 +113,18 @@ export const createSession = () =>
 export const getMessages = (sessionId: string) =>
   request<HistoryResponse>(`/api/chat/sessions/${sessionId}/messages`);
 
-export const sendMessage = (sessionId: string, question: string) =>
-  post<SendMessageResponse>(`/api/chat/sessions/${sessionId}/messages`, {
-    question,
-  });
+// documentIds limits the search to those documents. Empty means all documents.
+export const sendMessage = (
+  sessionId: string,
+  question: string,
+  documentIds: string[] = [],
+) =>
+  post<SendMessageResponse>(
+    `/api/chat/sessions/${sessionId}/messages`,
+    documentIds.length > 0
+      ? { question, document_ids: documentIds }
+      : { question },
+  );
 
 export const deleteSession = (sessionId: string) =>
   request<unknown>(`/api/chat/sessions/${sessionId}`, { method: "DELETE" });

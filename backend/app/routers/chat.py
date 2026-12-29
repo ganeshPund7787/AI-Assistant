@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.routers.ask import AnswerSource
 from app.routers.search import DEFAULT_TOP_K, MAX_TOP_K
+from app.services.document_filter import DocumentFilter, resolve_document_filter
 from app.services import chat_repository, chat_service
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
@@ -29,7 +30,7 @@ class SessionListResponse(BaseModel):
     sessions: list[SessionSummary]
 
 
-class MessageRequest(BaseModel):
+class MessageRequest(DocumentFilter):
     question: str = Field(max_length=2000)
     top_k: int = Field(default=DEFAULT_TOP_K, ge=1, le=MAX_TOP_K)
 
@@ -51,6 +52,8 @@ class MessageResponse(BaseModel):
     answer: str
     sources: list[AnswerSource]
     total_sources: int
+    # The documents that were searched. None means all of them.
+    searched_document_ids: list[str] | None = None
 
 
 class ChatMessage(BaseModel):
@@ -108,7 +111,11 @@ def list_sessions():
 @router.post("/sessions/{session_id}/messages", response_model=MessageResponse)
 def send_message(session_id: UUID, request: MessageRequest):
     session = _require_session(session_id)
-    result = chat_service.send_message(session, request.question, request.top_k)
+    # Checked before any Gemini call. A bad filter saves nothing in the chat.
+    document_ids = resolve_document_filter(request.document_id, request.document_ids)
+    result = chat_service.send_message(
+        session, request.question, request.top_k, document_ids
+    )
     return MessageResponse(
         success=True,
         session_id=session,
@@ -117,6 +124,7 @@ def send_message(session_id: UUID, request: MessageRequest):
         answer=result["answer"],
         sources=[AnswerSource(**source) for source in result["sources"]],
         total_sources=len(result["sources"]),
+        searched_document_ids=document_ids,
     )
 
 

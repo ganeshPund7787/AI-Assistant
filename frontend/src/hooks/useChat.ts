@@ -158,7 +158,7 @@ export function useChat() {
   }, [activeId, creating, threads]);
 
   const send = useCallback(
-    async (question: string) => {
+    async (question: string, documentIds: string[] = []) => {
       const id = activeId;
       if (!id) return;
 
@@ -173,7 +173,7 @@ export function useChat() {
       setSendingIds((previous) => [...previous, id]);
 
       try {
-        const response = await api.sendMessage(id, question);
+        const response = await api.sendMessage(id, question, documentIds);
         updateThread(id, (thread) => ({
           ...thread,
           messages: [

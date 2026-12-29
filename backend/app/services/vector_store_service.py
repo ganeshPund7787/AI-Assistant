@@ -113,16 +113,54 @@ def _distance_space(collection) -> str | None:
         return None
 
 
-def search_vectors(query_embedding: list[float], top_k: int) -> list[dict]:
-    """Return the closest chunks, best match first. Empty if nothing is stored."""
+def _where(document_ids: list[str] | None) -> dict | None:
+    """Chroma metadata filter on the "document_id" stored with every chunk."""
+    if not document_ids:
+        return None
+    if len(document_ids) == 1:
+        return {"document_id": document_ids[0]}
+    return {"document_id": {"$in": document_ids}}
+
+
+def documents_without_vectors(document_ids: list[str]) -> list[str]:
+    """The IDs from the list that have no stored vectors at all."""
     try:
         collection = _collection()
-        total = collection.count()
-        if total == 0:
+        return [
+            document_id
+            for document_id in document_ids
+            if not collection.get(
+                where={"document_id": document_id}, limit=1, include=[]
+            )["ids"]
+        ]
+    except Exception:
+        logger.exception("Could not check the stored vectors")
+        raise HTTPException(
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+            "Could not check the document vectors.",
+        ) from None
+
+
+def search_vectors(
+    query_embedding: list[float], top_k: int, document_ids: list[str] | None = None
+) -> list[dict]:
+    """Return the closest chunks, best match first. Empty if nothing is stored.
+
+    With document_ids, only chunks of those documents are searched.
+    """
+    where = _where(document_ids)
+    try:
+        collection = _collection()
+        if where is None:
+            matching = collection.count()
+        else:
+            matching = len(collection.get(where=where, include=[])["ids"])
+        if matching == 0:
             return []
         result = collection.query(
             query_embeddings=[query_embedding],
-            n_results=min(top_k, total),
+            n_results=min(top_k, matching),
+            where=where,
             include=["documents", "metadatas", "distances"],
         )
         space = _distance_space(collection)

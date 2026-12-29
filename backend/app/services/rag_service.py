@@ -81,9 +81,11 @@ def build_context(chunks: list[dict]) -> str:
     )
 
 
-def retrieve_chunks(query: str, top_k: int) -> list[dict]:
+def retrieve_chunks(
+    query: str, top_k: int, document_ids: list[str] | None = None
+) -> list[dict]:
     """Find the closest chunks, without duplicates and above the optional minimum."""
-    chunks = _unique_chunks(search_documents(query, top_k))
+    chunks = _unique_chunks(search_documents(query, top_k, document_ids))
     if MIN_SIMILARITY is not None:
         chunks = [
             chunk
@@ -129,5 +131,9 @@ def generate_grounded_answer(
     }
 
 
-def answer_question(question: str, top_k: int) -> dict:
-    return generate_grounded_answer(question, retrieve_chunks(question, top_k))
+def answer_question(
+    question: str, top_k: int, document_ids: list[str] | None = None
+) -> dict:
+    return generate_grounded_answer(
+        question, retrieve_chunks(question, top_k, document_ids)
+    )

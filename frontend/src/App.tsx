@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ChatView } from "./components/ChatView";
 import { DocumentsPanel } from "./components/DocumentsPanel";
 import { Sidebar, type View } from "./components/Sidebar";
@@ -10,6 +10,22 @@ export default function App() {
   const docs = useDocuments();
   const [view, setView] = useState<View>("chat");
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Documents the user picked to search. Empty means all documents.
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+
+  // Drops picked documents that were deleted or are no longer indexed, so the
+  // request never contains an ID the backend would reject.
+  const searchIds = useMemo(
+    () =>
+      selectedIds.filter((id) =>
+        docs.documents.some(
+          (document) =>
+            document.document_id === id &&
+            document.processing_status === "processed",
+        ),
+      ),
+    [selectedIds, docs.documents],
+  );
 
   const activeTitle =
     chat.sessions.find((session) => session.session_id === chat.activeId)
@@ -88,8 +104,10 @@ export default function App() {
             sending={chat.sending}
             creating={chat.creating}
             documents={docs.documents}
+            selectedIds={searchIds}
+            onSelectionChange={setSelectedIds}
             onNewChat={() => void chat.newChat()}
-            onSend={(question) => void chat.send(question)}
+            onSend={(question) => void chat.send(question, searchIds)}
             onRetryLoad={() =>
               chat.activeId && void chat.selectSession(chat.activeId)
             }

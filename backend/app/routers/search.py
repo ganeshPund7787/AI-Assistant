@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 from pydantic import BaseModel, Field, field_validator
 
+from app.services.document_filter import DocumentFilter, resolve_document_filter
 from app.services.retrieval_service import search_documents
 
 router = APIRouter(prefix="/api", tags=["search"])
@@ -9,7 +10,7 @@ DEFAULT_TOP_K = 5
 MAX_TOP_K = 20
 
 
-class SearchRequest(BaseModel):
+class SearchRequest(DocumentFilter):
     query: str = Field(max_length=2000)
     top_k: int = Field(default=DEFAULT_TOP_K, ge=1, le=MAX_TOP_K)
 
@@ -39,13 +40,17 @@ class SearchResponse(BaseModel):
     total_results: int
     results: list[SearchResult]
     message: str
+    # The documents that were searched. None means all of them.
+    searched_document_ids: list[str] | None = None
 
 
 # A plain "def" route runs in a thread pool, so the blocking API calls do not
 # freeze the server.
 @router.post("/search", response_model=SearchResponse)
 def search(request: SearchRequest):
-    results = search_documents(request.query, request.top_k)
+    # Checked first, so a bad filter never costs a Gemini call.
+    document_ids = resolve_document_filter(request.document_id, request.document_ids)
+    results = search_documents(request.query, request.top_k, document_ids)
     return SearchResponse(
         success=True,
         query=request.query,
@@ -56,4 +61,5 @@ def search(request: SearchRequest):
             if results
             else "No documents have been indexed yet. Embed a document first."
         ),
+        searched_document_ids=document_ids,
     )

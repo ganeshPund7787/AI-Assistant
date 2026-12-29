@@ -1,6 +1,7 @@
 import type { DocumentInfo } from "../api/types";
 import type { Thread } from "../hooks/useChat";
 import { Composer } from "./Composer";
+import { DocumentFilter } from "./DocumentFilter";
 import { MessageList } from "./MessageList";
 
 interface Props {
@@ -9,6 +10,8 @@ interface Props {
   sending: boolean;
   creating: boolean;
   documents: DocumentInfo[];
+  selectedIds: string[];
+  onSelectionChange: (ids: string[]) => void;
   onNewChat: () => void;
   onSend: (question: string) => void;
   onRetryLoad: () => void;
@@ -21,6 +24,8 @@ export function ChatView({
   sending,
   creating,
   documents,
+  selectedIds,
+  onSelectionChange,
   onNewChat,
   onSend,
   onRetryLoad,
@@ -60,6 +65,13 @@ export function ChatView({
           thread={thread}
           sending={sending}
           onRetryLoad={onRetryLoad}
+        />
+      </div>
+      <div className="scope-bar">
+        <DocumentFilter
+          documents={documents}
+          selectedIds={selectedIds}
+          onChange={onSelectionChange}
         />
       </div>
       {/* The key gives every conversation its own draft. */}

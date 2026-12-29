@@ -40,12 +40,14 @@ def contextualize_question(question: str, history: list[dict]) -> str:
     return lines[0].strip()[:MAX_QUERY_CHARS] if lines else question
 
 
-def send_message(session_id: str, question: str, top_k: int) -> dict:
+def send_message(
+    session_id: str, question: str, top_k: int, document_ids: list[str] | None = None
+) -> dict:
     history = chat_repository.get_recent_messages(session_id, HISTORY_LIMIT)
     retrieval_query = contextualize_question(question, history) or question
 
     # Documents stay the only source of facts. History never replaces retrieval.
-    chunks = retrieve_chunks(retrieval_query, top_k)
+    chunks = retrieve_chunks(retrieval_query, top_k, document_ids)
     result = generate_grounded_answer(question, chunks, history)
 
     # Reached only if every step above worked, so failed answers are never saved.
